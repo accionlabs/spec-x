@@ -61,8 +61,8 @@ export default function AssignmentView() {
         </p>
       </div>
 
-      {/* Content */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-3">
+      {/* Content - with bottom padding for fixed nav */}
+      <div className="flex-1 overflow-y-auto p-4 pb-20 space-y-3">
         {unassignedOrders.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-64 text-gray-500">
             <Check className="w-12 h-12 text-green-500 mb-3" />

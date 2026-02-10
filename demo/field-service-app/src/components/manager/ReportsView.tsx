@@ -93,8 +93,8 @@ export default function ReportsView() {
         </div>
       </div>
 
-      {/* Content */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+      {/* Content - with bottom padding for fixed nav */}
+      <div className="flex-1 overflow-y-auto p-4 pb-20 space-y-4">
         {/* Key Metrics */}
         <div className="grid grid-cols-2 gap-3">
           <div className="bg-white rounded-xl p-4 border border-gray-200">

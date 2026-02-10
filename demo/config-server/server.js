@@ -34,7 +34,7 @@ app.use(cors({
     'http://127.0.0.1:3000',
     'http://127.0.0.1:3001'
   ],
-  methods: ['GET', 'POST'],
+  methods: ['GET', 'POST', 'PATCH'],
   allowedHeaders: ['Content-Type']
 }))
 

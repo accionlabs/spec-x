@@ -223,8 +223,8 @@ export default function NewWorkOrder({ onBack, onCreated }: NewWorkOrderProps) {
         </button>
       </div>
 
-      {/* Form */}
-      <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 space-y-4">
+      {/* Form - with bottom padding for fixed nav */}
+      <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 pb-20 space-y-4">
         {error && (
           <div className="bg-red-50 border border-red-200 rounded-lg p-3 flex items-center gap-2 text-red-700">
             <AlertCircle className="w-5 h-5" />

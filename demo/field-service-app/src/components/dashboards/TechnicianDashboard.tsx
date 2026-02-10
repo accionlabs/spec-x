@@ -1,17 +1,18 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import {
   ClipboardList, Wrench, Clock, CheckCircle, AlertTriangle,
   TrendingUp, Calendar, MapPin, Plus
 } from 'lucide-react'
-import { getWorkOrders, getEquipment, type WorkOrder } from '../../db'
+import { getWorkOrders, getEquipment, subscribeToDataChanges, type WorkOrder } from '../../db'
 import { useCustomFields, useEnabledScenarios } from '../../config'
 
 interface TechnicianDashboardProps {
   onNavigate: (view: string) => void
   onCreateWorkOrder?: () => void
+  onSelectWorkOrder?: (workOrderId: string) => void
 }
 
-export default function TechnicianDashboard({ onNavigate, onCreateWorkOrder }: TechnicianDashboardProps) {
+export default function TechnicianDashboard({ onNavigate, onCreateWorkOrder, onSelectWorkOrder }: TechnicianDashboardProps) {
   const customFields = useCustomFields()
   const enabledScenarios = useEnabledScenarios()
   const canCreateWorkOrders = enabledScenarios.includes('create-work-orders')
@@ -29,12 +30,7 @@ export default function TechnicianDashboard({ onNavigate, onCreateWorkOrder }: T
   const [recentOrders, setRecentOrders] = useState<WorkOrder[]>([])
   const [loading, setLoading] = useState(true)
 
-  useEffect(() => {
-    loadDashboardData()
-  }, [])
-
-  const loadDashboardData = async () => {
-    setLoading(true)
+  const loadDashboardData = useCallback(async () => {
     const workOrders = await getWorkOrders()
     const equipment = await getEquipment()
 
@@ -63,7 +59,19 @@ export default function TechnicianDashboard({ onNavigate, onCreateWorkOrder }: T
     setRecentOrders(sorted)
 
     setLoading(false)
-  }
+  }, [])
+
+  // Load data on mount and subscribe to data changes for real-time updates
+  useEffect(() => {
+    loadDashboardData()
+
+    const unsubscribe = subscribeToDataChanges(() => {
+      console.log('TechnicianDashboard: Data changed, refreshing...')
+      loadDashboardData()
+    })
+
+    return () => unsubscribe()
+  }, [loadDashboardData])
 
   if (loading) {
     return (
@@ -74,7 +82,7 @@ export default function TechnicianDashboard({ onNavigate, onCreateWorkOrder }: T
   }
 
   return (
-    <div className="p-4 space-y-6 overflow-y-auto">
+    <div className="p-4 pb-20 space-y-6 overflow-y-auto">
       {/* Persona Outcomes Banner */}
       <div className="bg-gradient-to-r from-blue-600 to-cyan-600 rounded-xl p-4 text-white">
         <div className="flex items-center gap-2 mb-1">
@@ -184,9 +192,10 @@ export default function TechnicianDashboard({ onNavigate, onCreateWorkOrder }: T
           </div>
           <div className="space-y-2">
             {recentOrders.map(order => (
-              <div
+              <button
                 key={order._id}
-                className="bg-white rounded-lg p-3 border border-gray-200 shadow-sm"
+                onClick={() => onSelectWorkOrder?.(order._id)}
+                className="w-full bg-white rounded-lg p-3 border border-gray-200 shadow-sm text-left hover:shadow-md hover:border-blue-300 transition-all active:scale-[0.99]"
               >
                 <div className="flex items-start justify-between">
                   <div className="flex-1">
@@ -209,7 +218,7 @@ export default function TechnicianDashboard({ onNavigate, onCreateWorkOrder }: T
                   <Calendar className="w-3 h-3" />
                   Due: {new Date(order.dueDate).toLocaleDateString()}
                 </div>
-              </div>
+              </button>
             ))}
           </div>
         </div>

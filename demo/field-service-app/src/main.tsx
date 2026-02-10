@@ -9,7 +9,8 @@ import { registerAllPersonas } from './features'
 registerAllPersonas()
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
+  // StrictMode disabled temporarily to debug subscription issue
+  // <React.StrictMode>
     <App />
-  </React.StrictMode>,
+  // </React.StrictMode>,
 )

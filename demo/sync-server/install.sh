@@ -23,8 +23,6 @@ NC='\033[0m' # No Color
 
 # Configuration
 INSTALL_DIR="${INSTALL_DIR:-$HOME/field-service-sync}"
-COUCH_USER="${COUCH_USER:-admin}"
-COUCH_PASSWORD="${COUCH_PASSWORD:-password}"
 COUCH_PORT="${COUCH_PORT:-5984}"
 SKIP_TAILSCALE="${SKIP_TAILSCALE:-false}"
 
@@ -302,18 +300,11 @@ cd "$INSTALL_DIR"
 
 echo -e "  ${GREEN}✓${NC} Created $INSTALL_DIR"
 
-# Create local.ini config file with required settings
-mkdir -p config
-cat > config/local.ini << 'CONFIG_EOF'
-[couchdb]
-single_node = true
-
+# Create local.d config files for CORS and anonymous access
+mkdir -p config/local.d
+cat > config/local.d/10-cors.ini << 'CONFIG_EOF'
 [chttpd]
 enable_cors = true
-bind_address = 0.0.0.0
-
-[chttpd_auth]
-require_valid_user = false
 
 [cors]
 origins = *
@@ -322,9 +313,16 @@ methods = GET, PUT, POST, HEAD, DELETE
 headers = accept, authorization, content-type, origin, referer, x-csrf-token
 CONFIG_EOF
 
-echo -e "  ${GREEN}✓${NC} Created config/local.ini"
+cat > config/local.d/20-auth.ini << 'CONFIG_EOF'
+[chttpd_auth]
+; Allow anonymous access - security handled by Tailscale VPN
+require_valid_user = false
+CONFIG_EOF
+
+echo -e "  ${GREEN}✓${NC} Created config files"
 
 # Create docker-compose.yml (works with both podman-compose and docker-compose)
+# Admin via env vars (required by CouchDB 3.x), anonymous access via config
 cat > docker-compose.yml << 'COMPOSE_EOF'
 services:
   couchdb:
@@ -334,11 +332,11 @@ services:
     ports:
       - "${COUCH_PORT:-5984}:5984"
     environment:
-      - COUCHDB_USER=${COUCH_USER:-admin}
-      - COUCHDB_PASSWORD=${COUCH_PASSWORD:-password}
+      - COUCHDB_USER=admin
+      - COUCHDB_PASSWORD=password
     volumes:
       - couchdb_data:/opt/couchdb/data
-      - ./config:/opt/couchdb/etc/local.d
+      - ./config/local.d:/opt/couchdb/etc/local.d
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:5984/_up"]
       interval: 10s
@@ -353,8 +351,6 @@ echo -e "  ${GREEN}✓${NC} Created docker-compose.yml"
 
 # Create .env file for configuration
 cat > .env << ENV_EOF
-COUCH_USER=${COUCH_USER}
-COUCH_PASSWORD=${COUCH_PASSWORD}
 COUCH_PORT=${COUCH_PORT}
 ENV_EOF
 
@@ -398,12 +394,12 @@ until curl -s "http://localhost:${COUCH_PORT}/_up" > /dev/null 2>&1; do
 done
 echo " ready!"
 
-COUCH_URL="http://${COUCH_USER}:${COUCH_PASSWORD}@localhost:${COUCH_PORT}"
+COUCH_URL="http://localhost:${COUCH_PORT}"
 
 # Config is loaded from mounted config/local.ini file
 echo -e "  ${GREEN}✓${NC} CORS and anonymous access configured via local.ini"
 
-# Create system databases
+# Create system databases (no auth needed in admin party mode)
 curl -s -X PUT "$COUCH_URL/_users" > /dev/null 2>&1 || true
 curl -s -X PUT "$COUCH_URL/_replicator" > /dev/null 2>&1 || true
 curl -s -X PUT "$COUCH_URL/_global_changes" > /dev/null 2>&1 || true
@@ -442,8 +438,9 @@ fi
 echo ""
 echo -e "${CYAN}Admin Dashboard:${NC}"
 echo -e "  http://localhost:${COUCH_PORT}/_utils"
-echo -e "  Username: ${COUCH_USER}"
-echo -e "  Password: ${COUCH_PASSWORD}"
+echo -e "  Username: admin"
+echo -e "  Password: password"
+echo -e "  ${YELLOW}(Anonymous access enabled - security via Tailscale)${NC}"
 
 echo ""
 echo -e "${CYAN}Installation Directory:${NC}"
@@ -479,8 +476,9 @@ Local URL:  http://localhost:${COUCH_PORT}
 Remote URL: http://${TAILSCALE_IP:-<run 'tailscale ip -4'>}:${COUCH_PORT}
 
 Admin Dashboard: http://localhost:${COUCH_PORT}/_utils
-Username: ${COUCH_USER}
-Password: ${COUCH_PASSWORD}
+Username: admin
+Password: password
+(Anonymous access enabled - security via Tailscale)
 
 To get Tailscale IP: tailscale ip -4
 To check status: tailscale status

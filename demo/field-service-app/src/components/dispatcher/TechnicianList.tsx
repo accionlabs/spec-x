@@ -90,8 +90,8 @@ export default function TechnicianList() {
         </div>
       </div>
 
-      {/* Technician List */}
-      <div className="flex-1 overflow-y-auto px-4 pb-4 space-y-3">
+      {/* Technician List - with bottom padding for fixed nav */}
+      <div className="flex-1 overflow-y-auto px-4 pb-20 space-y-3">
         {TECHNICIANS.map(tech => (
           <div
             key={tech.id}

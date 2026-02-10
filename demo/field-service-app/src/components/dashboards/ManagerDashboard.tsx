@@ -65,7 +65,7 @@ export default function ManagerDashboard({ onNavigate }: ManagerDashboardProps) 
   }
 
   return (
-    <div className="p-4 space-y-6 overflow-y-auto">
+    <div className="p-4 pb-20 space-y-6 overflow-y-auto">
       {/* Persona Outcomes Banner */}
       <div className="bg-gradient-to-r from-purple-600 to-indigo-600 rounded-xl p-4 text-white">
         <div className="flex items-center gap-2 mb-1">

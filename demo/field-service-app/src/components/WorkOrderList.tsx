@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Clock, MapPin, AlertTriangle, CheckCircle, Play, Package } from 'lucide-react'
-import { getWorkOrders, type WorkOrder } from '../db'
+import { getWorkOrders, subscribeToDataChanges, type WorkOrder } from '../db'
 
 interface WorkOrderListProps {
   onSelect: (workOrder: WorkOrder) => void
@@ -30,18 +30,18 @@ const PRIORITY_COLORS: Record<string, string> = {
   'critical': 'text-red-600 bg-red-100'
 }
 
+let instanceCounter = 0
+
 export default function WorkOrderList({ onSelect }: WorkOrderListProps) {
+  const [instanceId] = useState(() => ++instanceCounter)
+  console.log(`⚪ WorkOrderList #${instanceId}: RENDER`)
   const { t } = useTranslation()
   const [workOrders, setWorkOrders] = useState<WorkOrder[]>([])
   const [filter, setFilter] = useState<string>('all')
   const [loading, setLoading] = useState(true)
 
-  useEffect(() => {
-    loadWorkOrders()
-  }, [])
-
-  const loadWorkOrders = async () => {
-    setLoading(true)
+  const loadWorkOrders = useCallback(async () => {
+    console.log(`WorkOrderList #${instanceId}: Loading work orders...`)
     const orders = await getWorkOrders()
     // Sort by priority and due date
     orders.sort((a, b) => {
@@ -51,9 +51,29 @@ export default function WorkOrderList({ onSelect }: WorkOrderListProps) {
       if (aPriority !== bPriority) return aPriority - bPriority
       return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime()
     })
+    console.log('WorkOrderList: Loaded', orders.length, 'work orders')
     setWorkOrders(orders)
     setLoading(false)
-  }
+  }, [])
+
+  // Load work orders on mount and subscribe to data changes
+  useEffect(() => {
+    console.log(`🟢 WorkOrderList #${instanceId}: useEffect SETUP running`)
+    loadWorkOrders()
+
+    // Subscribe to data changes (from sync) to refresh automatically
+    console.log(`🟢 WorkOrderList #${instanceId}: Subscribing...`)
+    const unsubscribe = subscribeToDataChanges(() => {
+      console.log(`🟢 WorkOrderList #${instanceId}: Data changed, refreshing...`)
+      loadWorkOrders()
+    })
+    console.log(`🟢 WorkOrderList #${instanceId}: Subscribed!`)
+
+    return () => {
+      console.log(`🔴 WorkOrderList #${instanceId}: useEffect CLEANUP running`)
+      unsubscribe()
+    }
+  }, [instanceId, loadWorkOrders])
 
   const filteredOrders = workOrders.filter(wo => {
     if (filter === 'all') return true
@@ -113,8 +133,8 @@ export default function WorkOrderList({ onSelect }: WorkOrderListProps) {
         </div>
       </div>
 
-      {/* Work Order List */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-3">
+      {/* Work Order List - with bottom padding for fixed nav */}
+      <div className="flex-1 overflow-y-auto p-4 pb-20 space-y-3">
         {filteredOrders.length === 0 ? (
           <div className="text-center text-gray-500 py-12">
             No work orders found

@@ -15,9 +15,10 @@ const TECHNICIANS = [
 
 interface DispatcherDashboardProps {
   onNavigate: (view: string) => void
+  onSelectWorkOrder?: (workOrderId: string) => void
 }
 
-export default function DispatcherDashboard({ onNavigate }: DispatcherDashboardProps) {
+export default function DispatcherDashboard({ onNavigate, onSelectWorkOrder }: DispatcherDashboardProps) {
   const [stats, setStats] = useState({
     unassigned: 0,
     activeToday: 0,
@@ -60,7 +61,7 @@ export default function DispatcherDashboard({ onNavigate }: DispatcherDashboardP
   }
 
   return (
-    <div className="p-4 space-y-6 overflow-y-auto">
+    <div className="p-4 pb-20 space-y-6 overflow-y-auto">
       {/* Persona Outcomes Banner */}
       <div className="bg-gradient-to-r from-orange-500 to-amber-500 rounded-xl p-4 text-white">
         <div className="flex items-center gap-2 mb-1">
@@ -156,9 +157,10 @@ export default function DispatcherDashboard({ onNavigate }: DispatcherDashboardP
           </div>
           <div className="space-y-2">
             {unassignedOrders.map(order => (
-              <div
+              <button
                 key={order._id}
-                className="bg-white rounded-lg p-3 border border-gray-200 shadow-sm"
+                onClick={() => onSelectWorkOrder?.(order._id)}
+                className="w-full bg-white rounded-lg p-3 border border-gray-200 shadow-sm text-left hover:shadow-md hover:border-orange-300 transition-all active:scale-[0.99]"
               >
                 <div className="flex items-start justify-between">
                   <div className="flex-1">
@@ -182,11 +184,11 @@ export default function DispatcherDashboard({ onNavigate }: DispatcherDashboardP
                     <Calendar className="w-3 h-3" />
                     Due: {new Date(order.dueDate).toLocaleDateString()}
                   </div>
-                  <button className="text-xs bg-orange-100 text-orange-700 px-2 py-1 rounded font-medium">
+                  <span className="text-xs bg-orange-100 text-orange-700 px-2 py-1 rounded font-medium">
                     Assign
-                  </button>
+                  </span>
                 </div>
-              </div>
+              </button>
             ))}
           </div>
         </div>

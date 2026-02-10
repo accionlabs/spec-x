@@ -1,14 +1,14 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   ArrowLeft, MapPin, Clock, Star, CheckSquare, Square,
   Save, MessageSquare, AlertTriangle, Camera, X, Image
 } from 'lucide-react'
-import { updateWorkOrder, type WorkOrder } from '../db'
+import { updateWorkOrder, getWorkOrder, subscribeToDataChanges, type WorkOrder } from '../db'
 import { useWorkflowStates, useEnabledScenarios } from '../config'
 
 interface WorkOrderDetailProps {
-  workOrder: WorkOrder
+  workOrderId: string  // Now accepts ID instead of full object
   onBack: () => void
   onChange: () => void
 }
@@ -21,15 +21,41 @@ const CHECKLIST_ITEMS = [
   { key: 'cleanup', label: 'workOrder.checklist.items.cleanup' }
 ]
 
-export default function WorkOrderDetail({ workOrder: initialWorkOrder, onBack, onChange }: WorkOrderDetailProps) {
+export default function WorkOrderDetail({ workOrderId, onBack, onChange }: WorkOrderDetailProps) {
   const { t } = useTranslation()
   const workflowStates = useWorkflowStates()
   const enabledScenarios = useEnabledScenarios()
   const canCapturePhotos = enabledScenarios.includes('capture-photos')
-  const [workOrder, setWorkOrder] = useState<WorkOrder>(initialWorkOrder)
+  const [workOrder, setWorkOrder] = useState<WorkOrder | null>(null)
+  const [loading, setLoading] = useState(true)
   const [newNote, setNewNote] = useState('')
   const [saving, setSaving] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+
+  // Load work order by ID
+  const loadWorkOrder = useCallback(async () => {
+    const wo = await getWorkOrder(workOrderId)
+    if (wo) {
+      setWorkOrder(wo)
+    }
+    setLoading(false)
+  }, [workOrderId])
+
+  // Load on mount and subscribe to data changes for real-time updates
+  useEffect(() => {
+    console.log(`🟢 WorkOrderDetail: Mounting for ${workOrderId}`)
+    loadWorkOrder()
+
+    const unsubscribe = subscribeToDataChanges(() => {
+      console.log(`🟢 WorkOrderDetail: Data changed, refreshing ${workOrderId}...`)
+      loadWorkOrder()
+    })
+
+    return () => {
+      console.log(`🔴 WorkOrderDetail: Unmounting ${workOrderId}`)
+      unsubscribe()
+    }
+  }, [workOrderId, loadWorkOrder])
 
   // Photo capture handlers
   const handlePhotoCapture = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -133,6 +159,27 @@ export default function WorkOrderDetail({ workOrder: initialWorkOrder, onBack, o
     }
   }
 
+  // Loading state
+  if (loading) {
+    return (
+      <div className="h-full flex items-center justify-center bg-gray-100">
+        <div className="text-gray-500">Loading...</div>
+      </div>
+    )
+  }
+
+  // Not found state
+  if (!workOrder) {
+    return (
+      <div className="h-full flex flex-col items-center justify-center bg-gray-100">
+        <div className="text-gray-500 mb-4">Work order not found</div>
+        <button onClick={onBack} className="text-blue-600 hover:underline">
+          Go back
+        </button>
+      </div>
+    )
+  }
+
   const checklistProgress = Object.values(workOrder.checklist).filter(Boolean).length
   const checklistTotal = Object.values(workOrder.checklist).length
 
@@ -158,8 +205,8 @@ export default function WorkOrderDetail({ workOrder: initialWorkOrder, onBack, o
         )}
       </div>
 
-      {/* Content */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+      {/* Content - with bottom padding for fixed nav */}
+      <div className="flex-1 overflow-y-auto p-4 pb-20 space-y-4">
         {/* Status Selector */}
         <div className="bg-white rounded-xl p-4 shadow-sm">
           <label className="text-sm font-medium text-gray-700 block mb-2">

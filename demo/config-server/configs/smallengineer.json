@@ -1,5 +1,5 @@
 {
-  "version": "1768819028983",
+  "version": "1768905370566",
   "generatedAt": "2026-01-19T10:37:08.983Z",
   "features": {
     "personas": [
@@ -79,5 +79,11 @@
     "userManagementEnabled": false,
     "auditLoggingEnabled": false
   },
-  "users": []
+  "users": [],
+  "_configName": "smallengineer",
+  "_serverSettings": {
+    "featureEditorUrl": "http://localhost:3000",
+    "appUrl": "http://localhost:3001"
+  },
+  "_modifiedPreset": false
 }

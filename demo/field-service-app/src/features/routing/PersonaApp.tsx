@@ -90,7 +90,6 @@ export function PersonaApp() {
     (personaId === 'dispatcher' && enabledScenarios.includes('assign-to-technician'))
   )
 
-  const [selectedWorkOrder, setSelectedWorkOrder] = useState<WorkOrder | null>(null)
   const [isCreatingWorkOrder, setIsCreatingWorkOrder] = useState(false)
   const [refreshKey, setRefreshKey] = useState(0)
   const [isOnline, setIsOnline] = useState(navigator.onLine)
@@ -107,9 +106,10 @@ export function PersonaApp() {
   const basePath = `/${urlConfigName}/${personaId}`
 
   // Get current view from URL
-  // Path format: /{configName}/{personaId}/{view}
+  // Path format: /{configName}/{personaId}/{view} or /{configName}/{personaId}/{view}/{id}
   const pathParts = location.pathname.split('/').filter(Boolean)
   const currentView = pathParts[2] || 'dashboard'
+  const detailId = pathParts[3] || null  // For routes like /work-orders/:id
 
   // Initialize database
   useEffect(() => {
@@ -127,11 +127,9 @@ export function PersonaApp() {
       setSyncError(state.error)
     })
 
-    // Subscribe to data changes (from sync) to refresh UI
-    const unsubscribeDataChanges = subscribeToDataChanges(() => {
-      console.log('Data changed via sync, refreshing UI')
-      setRefreshKey(prev => prev + 1)
-    })
+    // Note: Data change subscriptions are handled directly by components (WorkOrderList, TechnicianDashboard, etc.)
+    // This avoids race conditions from remounting components via key changes
+    const unsubscribeDataChanges = () => {} // No-op, components handle their own refresh
 
     // Start sync if URL is configured
     if (constraints.syncUrl) {
@@ -173,8 +171,22 @@ export function PersonaApp() {
   const handleNavigate = (view: string) => {
     const newPath = view === 'dashboard' ? basePath : `${basePath}/${view}`
     navigate(newPath)
-    setSelectedWorkOrder(null)
     setIsCreatingWorkOrder(false)
+  }
+
+  const handleSelectWorkOrder = (workOrder: WorkOrder) => {
+    // Navigate to work order detail route
+    navigate(`${basePath}/work-orders/${workOrder._id}`)
+  }
+
+  const handleSelectWorkOrderById = (workOrderId: string) => {
+    // Navigate to work order detail route by ID (for dashboard)
+    navigate(`${basePath}/work-orders/${workOrderId}`)
+  }
+
+  const handleBackFromDetail = () => {
+    // Navigate back to work orders list
+    navigate(`${basePath}/work-orders`)
   }
 
   // Get navigation config based on persona - filtered by enabled scenarios
@@ -189,17 +201,18 @@ export function PersonaApp() {
   const renderDashboard = () => {
     switch (personaId) {
       case 'technician':
-        return <TechnicianDashboard key={refreshKey} onNavigate={handleNavigate} onCreateWorkOrder={() => setIsCreatingWorkOrder(true)} />
+        return <TechnicianDashboard onNavigate={handleNavigate} onCreateWorkOrder={() => setIsCreatingWorkOrder(true)} onSelectWorkOrder={handleSelectWorkOrderById} />
       case 'dispatcher':
-        return <DispatcherDashboard key={refreshKey} onNavigate={handleNavigate} />
+        return <DispatcherDashboard onNavigate={handleNavigate} onSelectWorkOrder={handleSelectWorkOrderById} />
       case 'manager':
-        return <ManagerDashboard key={refreshKey} onNavigate={handleNavigate} />
+        return <ManagerDashboard onNavigate={handleNavigate} />
     }
   }
 
   // Should show FAB? Only if work order creation is enabled for this persona
+  // Hide when viewing work order detail (detailId) or creating work order
   const showFAB = canCreateWorkOrders &&
-    !selectedWorkOrder &&
+    !detailId &&
     !isCreatingWorkOrder &&
     currentView !== 'settings'
 
@@ -299,8 +312,8 @@ export function PersonaApp() {
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="flex-1 overflow-hidden relative">
+      {/* Main Content - with padding for fixed bottom nav */}
+      <main className="flex-1 overflow-hidden relative pb-16">
         {isCreatingWorkOrder ? (
           <NewWorkOrder
             onBack={() => setIsCreatingWorkOrder(false)}
@@ -310,10 +323,10 @@ export function PersonaApp() {
               handleWorkOrderChange()
             }}
           />
-        ) : selectedWorkOrder ? (
+        ) : currentView === 'work-orders' && detailId ? (
           <WorkOrderDetail
-            workOrder={selectedWorkOrder}
-            onBack={() => setSelectedWorkOrder(null)}
+            workOrderId={detailId}
+            onBack={handleBackFromDetail}
             onChange={handleWorkOrderChange}
           />
         ) : (
@@ -331,7 +344,7 @@ export function PersonaApp() {
 
             {/* Technician views - gated by scenarios */}
             {personaId === 'technician' && currentView === 'work-orders' && enabledScenarios.includes('view-work-orders') && (
-              <WorkOrderList key={refreshKey} onSelect={setSelectedWorkOrder} />
+              <WorkOrderList onSelect={handleSelectWorkOrder} />
             )}
             {personaId === 'technician' && currentView === 'equipment' &&
              (enabledScenarios.includes('view-history') || enabledScenarios.includes('scan-barcode')) && (
@@ -373,25 +386,25 @@ export function PersonaApp() {
         )}
       </main>
 
-      {/* Bottom Navigation */}
-      {!selectedWorkOrder && !isCreatingWorkOrder && (
-        <nav className="bg-white border-t border-gray-200 px-4 py-2 safe-area-pb">
-          <div className="flex justify-around">
-            {navConfig.map(item => (
-              <button
-                key={item.id}
-                onClick={() => handleNavigate(item.id)}
-                className={`flex flex-col items-center py-2 px-3 touch-target ${
-                  currentView === item.id ? theme.navActive : 'text-gray-500'
-                }`}
-              >
-                <item.icon className="w-6 h-6" />
-                <span className="text-xs mt-1">{item.label}</span>
-              </button>
-            ))}
-          </div>
-        </nav>
-      )}
+      {/* Bottom Navigation - Fixed at bottom, always visible */}
+      <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 px-4 py-2 safe-area-pb z-50">
+        <div className="flex justify-around">
+          {navConfig.map(item => (
+            <button
+              key={item.id}
+              onClick={() => handleNavigate(item.id)}
+              className={`flex flex-col items-center py-2 px-3 touch-target ${
+                currentView === item.id && !detailId && !isCreatingWorkOrder
+                  ? theme.navActive
+                  : 'text-gray-500'
+              }`}
+            >
+              <item.icon className="w-6 h-6" />
+              <span className="text-xs mt-1">{item.label}</span>
+            </button>
+          ))}
+        </div>
+      </nav>
     </div>
   )
 }

@@ -6,6 +6,18 @@ interface SyncHandler {
   cancel(): void
 }
 
+interface ChangesHandler {
+  on(event: 'change' | 'complete' | 'error', listener: (info?: any) => void): ChangesHandler
+  cancel(): void
+}
+
+interface SyncOptions {
+  live?: boolean
+  retry?: boolean
+  heartbeat?: number | false
+  timeout?: number | false
+}
+
 interface PouchDBInstance {
   allDocs(options?: { include_docs?: boolean }): Promise<{
     rows: Array<{ doc?: any; id: string; value: { rev: string } }>
@@ -13,7 +25,8 @@ interface PouchDBInstance {
   get(id: string): Promise<any>
   put(doc: any): Promise<{ ok: boolean; id: string; rev: string }>
   remove(doc: any): Promise<{ ok: boolean; id: string; rev: string }>
-  sync(remote: string, options?: { live?: boolean; retry?: boolean }): SyncHandler
+  sync(remote: string, options?: SyncOptions): SyncHandler
+  changes(options?: { since?: string | number; live?: boolean; include_docs?: boolean }): ChangesHandler
 }
 
 // Sync state
@@ -304,8 +317,13 @@ const SEED_EQUIPMENT: Omit<Equipment, '_rev'>[] = [
 
 // Initialize with seed data
 export async function initializeDB() {
-  const persona = getPersonaFromPath()
-  console.log(`Initializing database for persona: ${persona}`)
+  const { configName, personaId } = parsePathForDB()
+  console.log('🔵 DB INIT:')
+  console.log('  - URL path:', window.location.pathname)
+  console.log('  - configName:', configName)
+  console.log('  - personaId:', personaId)
+  console.log('  - workorders DB:', getDBName('workorders'))
+  console.log('  - equipment DB:', getDBName('equipment'))
 
   try {
     const db = getWorkOrdersDB()
@@ -316,7 +334,7 @@ export async function initializeDB() {
       for (const wo of seedData) {
         await db.put(wo)
       }
-      console.log(`Seeded ${seedData.length} work orders for ${persona}`)
+      console.log(`Seeded ${seedData.length} work orders for ${personaId}`)
     }
 
     const eqDb = getEquipmentDB()
@@ -327,6 +345,9 @@ export async function initializeDB() {
       }
       console.log('Seeded equipment')
     }
+
+    // Start listening for local database changes (for real-time UI updates)
+    startLocalChangesListeners()
   } catch (error) {
     console.error('Error initializing DB:', error)
   }
@@ -402,33 +423,106 @@ export async function getEquipmentBySerial(serialNumber: string): Promise<Equipm
 
 // Data change listeners - for UI refresh on sync
 let dataChangeListeners: (() => void)[] = []
+let changesHandlers: ChangesHandler[] = []
 
 export function subscribeToDataChanges(listener: () => void): () => void {
   dataChangeListeners.push(listener)
+  console.log(`📌 Subscribed to data changes. Total listeners: ${dataChangeListeners.length}`)
   return () => {
     dataChangeListeners = dataChangeListeners.filter(l => l !== listener)
+    console.log(`📌 Unsubscribed from data changes. Total listeners: ${dataChangeListeners.length}`)
   }
 }
 
 function notifyDataChange() {
-  dataChangeListeners.forEach(listener => listener())
+  console.log('🔔 notifyDataChange: notifying', dataChangeListeners.length, 'listeners')
+  dataChangeListeners.forEach(listener => {
+    try {
+      listener()
+    } catch (e) {
+      console.error('Error in data change listener:', e)
+    }
+  })
+}
+
+// Set up local changes listener to detect ALL changes (from sync or local edits)
+// Uses PouchDB's changes() API: db.changes().on('change', ...)
+function setupLocalChangesListener(db: PouchDBInstance, dbName: string) {
+  console.log(`🎯 Setting up changes() listener for ${dbName}...`)
+
+  const changes = db.changes({
+    since: 'now',
+    live: true,
+    include_docs: true  // Include docs to see what changed
+  })
+
+  changes.on('change', (change) => {
+    console.log(`📥 DB CHANGE in ${dbName}:`, change.id, change.doc?.title || '')
+    notifyDataChange()
+  })
+
+  changes.on('error', (err) => {
+    console.error(`❌ Changes listener error for ${dbName}:`, err)
+  })
+
+  changesHandlers.push(changes)
+  console.log(`✅ changes() listener ACTIVE for ${dbName} - will detect sync updates`)
+}
+
+// Start watching local databases for changes
+export function startLocalChangesListeners() {
+  // Cancel any existing listeners
+  changesHandlers.forEach(h => {
+    try { h.cancel() } catch (e) { /* ignore */ }
+  })
+  changesHandlers = []
+
+  // Set up listeners for both databases
+  setupLocalChangesListener(getWorkOrdersDB(), 'workorders')
+  setupLocalChangesListener(getEquipmentDB(), 'equipment')
 }
 
 // Create remote database if it doesn't exist
+// Uses admin credentials for database creation (required by CouchDB 3.x)
+// Also sets security to allow public access (security is handled by Tailscale VPN)
 async function ensureRemoteDBExists(remoteUrl: string, syncUrl: string): Promise<boolean> {
   try {
     // Extract database name from URL
     const dbName = remoteUrl.split('/').pop()
     console.log(`Ensuring remote DB exists: ${dbName}`)
 
+    // Build database URL and auth header
+    // Default credentials: admin/password (configured in sync-server install)
+    const dbUrl = `${syncUrl}/${dbName}`
+    const authHeader = 'Basic ' + btoa('admin:password')
+
     // Try to create the database (will succeed if doesn't exist, or return 412 if exists)
-    const response = await fetch(remoteUrl, {
+    const response = await fetch(dbUrl, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' }
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': authHeader
+      }
     })
 
     if (response.ok) {
       console.log(`Created remote database: ${dbName}`)
+      // Set security to allow public access
+      // This allows anonymous read/write - security is handled by Tailscale VPN
+      const securityResponse = await fetch(`${dbUrl}/_security`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': authHeader
+        },
+        body: JSON.stringify({
+          admins: { names: [], roles: [] },
+          members: { names: [], roles: [] }
+        })
+      })
+      if (securityResponse.ok) {
+        console.log(`Set public access for database: ${dbName}`)
+      }
     } else if (response.status === 412) {
       console.log(`Remote database already exists: ${dbName}`)
     } else {
@@ -454,18 +548,27 @@ async function setupSyncForDB(localDB: PouchDBInstance, remoteUrl: string, dbNam
 
   const sync = localDB.sync(remoteUrl, {
     live: true,
-    retry: true
+    retry: true,
+    // Keep connection alive for detecting remote changes
+    heartbeat: 10000,  // Send heartbeat every 10 seconds
+    timeout: 30000     // 30 second timeout before reconnecting
   })
 
   sync.on('change', (info) => {
-    console.log(`Sync change for ${dbName}:`, info)
+    const direction = info.direction // 'push' or 'pull'
+    const docsChanged = info.change?.docs?.length || 0
+    console.log(`🔄 Sync ${direction} for ${dbName}: ${docsChanged} docs`, info)
+
     currentSyncState = {
       ...currentSyncState,
       lastSync: new Date(),
       error: null
     }
     notifySyncStateChange()
-    // Notify UI components that data has changed
+
+    // Always notify on change events (both push and pull)
+    // The UI components will refresh their data from PouchDB
+    console.log(`🔄 Triggering UI refresh for ${direction} sync`)
     notifyDataChange()
   })
 
@@ -473,7 +576,9 @@ async function setupSyncForDB(localDB: PouchDBInstance, remoteUrl: string, dbNam
     console.log(`Sync paused for ${dbName}`)
     currentSyncState = {
       ...currentSyncState,
-      isPaused: true
+      isPaused: true,
+      // Set lastSync when paused (means sync completed successfully, even if no changes)
+      lastSync: currentSyncState.lastSync || new Date()
     }
     notifySyncStateChange()
   })
@@ -514,6 +619,12 @@ export async function setupSync(syncUrl: string): Promise<void> {
   const { configName, personaId } = parsePathForDB()
   const dbPrefix = configName ? `${configName}-${personaId}` : personaId
 
+  console.log('🔵 SYNC SETUP:')
+  console.log('  - syncUrl:', syncUrl)
+  console.log('  - configName:', configName)
+  console.log('  - personaId:', personaId)
+  console.log('  - dbPrefix:', dbPrefix)
+
   // Set up sync for each database
   const workOrdersRemote = `${syncUrl}/fieldservice-${dbPrefix}-workorders`
   const equipmentRemote = `${syncUrl}/fieldservice-${dbPrefix}-equipment`
@@ -532,7 +643,17 @@ export async function setupSync(syncUrl: string): Promise<void> {
   console.log(`Sync started with ${syncUrl}`)
 }
 
+// Polling interval for checking remote changes (fallback when live sync doesn't detect changes)
+let pollInterval: ReturnType<typeof setInterval> | null = null
+const POLL_INTERVAL_MS = 3000 // Check every 3 seconds
+
 export function stopSync(): void {
+  // Stop polling
+  if (pollInterval) {
+    clearInterval(pollInterval)
+    pollInterval = null
+  }
+
   syncHandlers.forEach(handler => {
     try {
       handler.cancel()
@@ -551,6 +672,18 @@ export function stopSync(): void {
   notifySyncStateChange()
 
   console.log('Sync stopped')
+}
+
+// Start polling for changes (fallback mechanism)
+function startPolling() {
+  if (pollInterval) return // Already polling
+
+  console.log(`Starting sync polling every ${POLL_INTERVAL_MS / 1000}s`)
+  pollInterval = setInterval(() => {
+    // Just notify listeners to refresh - they'll fetch from PouchDB which has synced data
+    console.log('Polling: triggering data refresh')
+    notifyDataChange()
+  }, POLL_INTERVAL_MS)
 }
 
 export function isSyncEnabled(): boolean {

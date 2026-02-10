@@ -192,7 +192,7 @@ export default function EquipmentList() {
         </div>
 
         {/* Details */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        <div className="flex-1 overflow-y-auto p-4 pb-20 space-y-4">
           <div className="bg-white rounded-xl p-4 shadow-sm space-y-4">
             <div className="flex items-center gap-4">
               <div className="w-16 h-16 bg-purple-100 rounded-xl flex items-center justify-center">
@@ -318,7 +318,7 @@ export default function EquipmentList() {
       </div>
 
       {/* Equipment List */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-3">
+      <div className="flex-1 overflow-y-auto p-4 pb-20 space-y-3">
         {filteredEquipment.length === 0 ? (
           <div className="text-center text-gray-500 py-12">
             No equipment found

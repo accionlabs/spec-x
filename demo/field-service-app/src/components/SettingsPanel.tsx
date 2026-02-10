@@ -105,7 +105,7 @@ export default function SettingsPanel({ onLanguageChange, currentLanguage }: Set
   }
 
   return (
-    <div className="h-full overflow-y-auto p-4 space-y-4">
+    <div className="h-full overflow-y-auto p-4 pb-20 space-y-4">
       {/* Language Selection */}
       <div className="bg-white rounded-xl shadow-sm p-4">
         <div className="flex items-center gap-3 mb-4">
