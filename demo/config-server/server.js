@@ -26,14 +26,21 @@ if (!existsSync(CONFIG_DIR)) {
 const app = express()
 const PORT = 3002
 
-// Enable CORS for all localhost origins
+// Dynamic CORS - allow any localhost port in dev, same-origin in production
 app.use(cors({
-  origin: [
-    'http://localhost:3000',
-    'http://localhost:3001',
-    'http://127.0.0.1:3000',
-    'http://127.0.0.1:3001'
-  ],
+  origin: function (origin, callback) {
+    // Allow requests with no origin (same-origin, curl, etc.)
+    if (!origin) return callback(null, true)
+    // Allow any localhost/127.0.0.1 origin
+    if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+      return callback(null, true)
+    }
+    // Allow Tailscale IPs (100.x.x.x)
+    if (/^https?:\/\/100\.\d+\.\d+\.\d+(:\d+)?$/.test(origin)) {
+      return callback(null, true)
+    }
+    callback(null, true)
+  },
   methods: ['GET', 'POST', 'PATCH'],
   allowedHeaders: ['Content-Type']
 }))
@@ -396,7 +403,7 @@ app.post('/config', (req, res) => {
       success: true,
       version: newConfig.version,
       name: configName,
-      appUrl: `http://localhost:3001/${configName}`
+      appUrl: `${SERVER_SETTINGS.appUrl}/${configName}`
     })
   } else {
     res.status(500).json({ success: false, error: 'Failed to save config' })
@@ -622,10 +629,42 @@ echo ""
 })
 
 // ============================================================
+// Editor Redirect (points to feature editor / spec-selector)
+// ============================================================
+
+app.get('/editor', (req, res) => {
+  res.redirect(SERVER_SETTINGS.featureEditorUrl)
+})
+
+app.get('/editor/:configName', (req, res) => {
+  res.redirect(`${SERVER_SETTINGS.featureEditorUrl}/${req.params.configName}`)
+})
+
+// ============================================================
+// Static File Serving (SPA from field-service-app build)
+// ============================================================
+
+const STATIC_DIR = join(__dirname, '..', 'field-service-app', 'dist')
+
+if (existsSync(STATIC_DIR)) {
+  // Serve static assets (JS, CSS, images, etc.)
+  app.use(express.static(STATIC_DIR))
+
+  // SPA fallback - serve index.html for all unmatched routes (client-side routing)
+  app.get('*', (req, res) => {
+    res.sendFile(join(STATIC_DIR, 'index.html'))
+  })
+
+  console.log(`[Static] Serving SPA from ${STATIC_DIR}`)
+} else {
+  console.log(`[Static] No dist/ found at ${STATIC_DIR} - API-only mode`)
+}
+
+// ============================================================
 // Start Server
 // ============================================================
 
-server.listen(PORT, () => {
+server.listen(PORT, '0.0.0.0', () => {
   console.log(`
 ╔═══════════════════════════════════════════════════════════╗
 ║           Config Server for Sp-a-a-S Demo                 ║

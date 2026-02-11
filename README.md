@@ -55,10 +55,12 @@ A local-first field service management application featuring:
 **Port:** 3001
 
 ### Config Server
-REST API for managing application configurations:
+REST API and unified application server:
 - Store/retrieve configurations
 - Version tracking
 - Hot-reload support
+- Serves the Field Service App as a static SPA in production mode
+- SPA fallback for client-side routing
 
 **Port:** 3002
 
@@ -110,6 +112,40 @@ cd demo/field-service-app && npm install && npm run dev
 - **Spec Selector (Wizard):** http://localhost:3000
 - **Field Service App:** http://localhost:3001
 - **Config Server API:** http://localhost:3002
+
+### Production Mode (Unified Server)
+
+In production mode, the config server builds and serves the Field Service App as a static SPA — one URL serves everything:
+
+```bash
+cd demo/config-server && npm run serve
+```
+
+This builds the Field Service App and starts the unified server on port 3002. All app routes and API endpoints are served from a single origin.
+
+- **App + API:** http://localhost:3002
+
+### Multi-User Access via Tailscale
+
+To share the application with other users on your Tailscale network:
+
+1. Start the unified server:
+   ```bash
+   cd demo/config-server && npm run serve
+   ```
+
+2. Expose via Tailscale:
+   ```bash
+   tailscale serve 3002
+   ```
+
+3. Share your Tailscale URL with team members — they can access the full app (landing page, persona dashboards, settings) from any device on the Tailscale network.
+
+| Mode | How to run | What happens |
+|------|-----------|-------------|
+| **Development** | `npm run dev` (app) + `npm start` (config-server) | Vite serves app on 3001, proxies API to 3002 |
+| **Production** | `npm run serve` (config-server) | Builds SPA, serves everything on 3002 |
+| **Multi-user** | `tailscale serve 3002` | Exposes unified server via HTTPS on Tailscale |
 
 ## Setting Up Sync Server (For Teams)
 

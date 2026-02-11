@@ -71,4 +71,4 @@ export const DEFAULT_CONFIG: AppConfig = {
 /**
  * Config server URL
  */
-export const CONFIG_SERVER_URL = 'http://localhost:3002'
+export const CONFIG_SERVER_URL = ''

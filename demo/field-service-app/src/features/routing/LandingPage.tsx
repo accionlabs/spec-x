@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Wrench, Radio, Briefcase, Package, ArrowRight, Settings, Server, CheckCircle, XCircle, Loader2, Users, Copy, Check } from 'lucide-react'
 import { PERSONA_THEMES } from '../theme'
 import { parsePathInfo } from '../../config/loader'
-import { useConfig } from '../../config'
+import { useConfig, CONFIG_SERVER_URL } from '../../config'
 
 // Format config name for display
 function formatConfigName(name: string): string {
@@ -26,7 +26,7 @@ function OnboardingRedirect() {
         </p>
 
         <a
-          href="http://localhost:3000"
+          href="/editor"
           className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold px-6 py-3 rounded-xl transition-colors"
         >
           Configure Your App
@@ -101,7 +101,7 @@ function ConfigLandingPage({ configName }: { configName: string }) {
   // Save sync URL to config
   const saveSyncUrl = async (url: string) => {
     try {
-      const response = await fetch(`http://localhost:3002/config/${configName}`, {
+      const response = await fetch(`${CONFIG_SERVER_URL}/config/${configName}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -315,7 +315,7 @@ function ConfigLandingPage({ configName }: { configName: string }) {
 
       {/* Customize Features Button */}
       <a
-        href={`${config._serverSettings?.featureEditorUrl || 'http://localhost:3000'}/${configName}`}
+        href={`${config._serverSettings?.featureEditorUrl || '/editor'}/${configName}`}
         className="flex items-center justify-center gap-2 w-full max-w-sm px-5 py-3 rounded-xl border border-slate-600 text-slate-300 hover:text-white hover:border-slate-500 transition-colors"
       >
         <Settings className="w-5 h-5" />

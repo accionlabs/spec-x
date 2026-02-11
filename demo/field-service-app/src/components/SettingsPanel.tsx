@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Globe, Database, Server, Trash2, Info, Check, WifiOff, Wifi, Loader2, CheckCircle, XCircle } from 'lucide-react'
-import { useEnabledLanguages, useConstraints, useConfig } from '../config'
+import { useEnabledLanguages, useConstraints, useConfig, CONFIG_SERVER_URL } from '../config'
 
 // All supported languages with metadata
 const ALL_LANGUAGES = [
@@ -64,7 +64,7 @@ export default function SettingsPanel({ onLanguageChange, currentLanguage }: Set
     if (!configName) return
 
     try {
-      const response = await fetch(`http://localhost:3002/config/${configName}`, {
+      const response = await fetch(`${CONFIG_SERVER_URL}/config/${configName}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
